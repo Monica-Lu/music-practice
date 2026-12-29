@@ -1,6 +1,6 @@
 import {DOMParser,type Element} from '@xmldom/xmldom';
 import {unzipSync,strFromU8} from 'fflate';
-import {frac,add,num,equal,meterFrom,DURATIONS,type Fraction,type Meter,type Event,type Exercise,type Hand,type HandMode} from './rhythm.ts';
+import {frac,add,num,equal,meterFrom,DURATIONS,type Fraction,type Meter,type Event,type Exercise,type Hand,type Lane,type HandMode} from './rhythm.ts';
 
 export type Pitch={step:string;alter:number;octave:number;midi:number};
 export type ScoreNote={start:Fraction;duration:Fraction;staff:number;voice:string;pitch?:Pitch;rest:boolean;den:number;dots:number;tieStart:boolean;tieStop:boolean;tuplet?:{count:number;inTimeOf:number}};
@@ -36,8 +36,8 @@ export function decodeScore(bytes:Uint8Array,name:string):string{
 }
 function denAndDots(note:Element,duration:Fraction,normal?:{count:number;inTimeOf:number}){
  const d=types[txt(note,'type')],dots=children(note,'dot').length;
- if(d&&dots<=2)return {den:d,dots};
  const written=normal?num(duration)*normal.count/normal.inTimeOf:num(duration);
+ if(d&&dots<=2&&Math.abs((1/d)*(dots===0?1:dots===1?1.5:1.75)-written)<1e-9)return {den:d,dots};
  const match=DURATIONS.find(x=>Math.abs(x.ticks/256-written)<1e-9);
  if(match)return {den:match.den,dots:match.dots};
  // The rhythm projection may split an untyped measure rest into shorter rests.
@@ -84,7 +84,8 @@ export function parseMusicXML(xml:string):ImportedScore{
       const tm=child(e,'time-modification');let tuplet:ScoreNote['tuplet'];
       if(tm){const count=Number(txt(tm,'actual-notes')),inTimeOf=Number(txt(tm,'normal-notes'));if(Number.isInteger(count)&&count>0&&Number.isInteger(inTimeOf)&&inTimeOf>0)tuplet={count,inTimeOf};}
       const tieTypes=children(e,'tie').map(t=>t.getAttribute('type'));const notationTies=child(e,'notations');if(notationTies)tieTypes.push(...children(notationTies,'tied').map(t=>t.getAttribute('type')));
-      notes.push({start,duration,staff,voice:txt(e,'voice','1'),pitch,rest, ...denAndDots(e,duration,tuplet),tieStart:tieTypes.includes('start'),tieStop:tieTypes.includes('stop'),tuplet});break;
+      const written=denAndDots(e,duration,tuplet);const xmlType=types[txt(e,'type')];if(xmlType&&(written.den!==xmlType||written.dots!==children(e,'dot').length))warnings.add('Some written glyphs disagree with MusicXML durations. Rhythm practice uses exact recorded durations; review the source scan if notation looks unexpected.');
+      notes.push({start,duration,staff,voice:txt(e,'voice','1'),pitch,rest, ...written,tieStart:tieTypes.includes('start'),tieStop:tieTypes.includes('stop'),tuplet});break;
      }
      case 'barline':if(child(e,'repeat'))warnings.add('Repeats are practiced in written order; playback does not expand repeats.');break;
     }
@@ -99,7 +100,7 @@ export function parseMusicXML(xml:string):ImportedScore{
  if(!parts.length)throw Error('Score contains no measures.');
  return {title,parts,warnings:[...warnings]};
 }
-export type Selection={start:number;end:number;hands:HandMode;rightStaff:number;leftStaff:number;simplifyOverlaps?:boolean;allowSilent?:boolean};
+export type Selection={start:number;end:number;hands:HandMode;rightStaff:number;leftStaff:number;simplifyOverlaps?:boolean;independentVoices?:boolean;allowSilent?:boolean};
 function selectedHands(s:Selection):{hand:Hand;staff:number}[]{return (s.hands==='both'?['left','right']:[s.hands] as Hand[]).map(h=>({hand:h as Hand,staff:h==='left'?s.leftStaff:s.rightStaff}));}
 function range(part:ScorePart,s:Selection){
  if(!Number.isInteger(s.start)||!Number.isInteger(s.end)||s.start<1||s.end<s.start||s.end>part.measures.length||s.end-s.start>=32)throw Error('Select a valid range of 1–32 measures.');
@@ -137,6 +138,7 @@ function gapEvents(from:Fraction,to:Fraction,prefix:string,rests:ScoreNote[]):Ev
 }
 export function toRhythm(part:ScorePart,s:Selection):Exercise{
  const measures=range(part,s),parts:Exercise['parts']={};
+ if(s.independentVoices)return splitRhythm(measures,s);
  for(const {hand,staff} of selectedHands(s)){
   let prior:Event|undefined,priorTie=false;
   parts[hand]=measures.map((m,mi)=>{
@@ -147,13 +149,13 @@ export function toRhythm(part:ScorePart,s:Selection):Exercise{
     const g=groups[gi],first=g[0],longest=g.reduce((a,b)=>compare(a.duration,b.duration)>=0?a:b);
     const next=groups[gi+1]?.[0].start,rawEnd=add(first.start,longest.duration);
     const overlap=!!next&&compare(rawEnd,next)>0,unequal=g.some(n=>!equal(n.duration,first.duration));
-    if(compare(first.start,at)<0||((overlap||unequal)&&!s.simplifyOverlaps))throw Error('Measure '+m.number+' has overlapping independent voices or unequal chord lengths on staff '+staff+'. Enable simplified overlaps or use pitch-only.');
+    if(compare(first.start,at)<0||((overlap||unequal)&&!s.simplifyOverlaps))throw Error('Measure '+m.number+' has overlapping independent voices or unequal chord lengths on staff '+staff+'. Choose Independent voices (2 pads per hand), simplified overlaps, or pitch-only.');
     if(compare(first.start,at)>0){events.push(...gapEvents(at,first.start,hand+'-'+mi+'-gap-'+events.length,rests));prior=undefined;priorTie=false;}
     const finish=overlap?next!:rawEnd,duration=diff(finish,first.start);
     const repr=g.find(n=>equal(n.duration,duration)&&n.den);
     let made:Event[];
     if(repr){made=[{id:hand+'-'+mi+'-note-'+events.length,start:first.start,duration,den:repr.den,dots:repr.dots,rest:false,tuplet:repr.tuplet?{...repr.tuplet,id:'',index:0}:undefined}];}
-    else if(s.simplifyOverlaps){made=gapEvents(first.start,finish,hand+'-'+mi+'-project-'+events.length,[]).map((e,i,a)=>({...e,rest:false,tieFrom:i>0,tieTo:i<a.length-1}));}
+    else if(s.simplifyOverlaps||!overlap&&!unequal){made=gapEvents(first.start,finish,hand+'-'+mi+'-project-'+events.length,[]).map((e,i,a)=>({...e,rest:false,tieFrom:i>0,tieTo:i<a.length-1}));}
     else throw Error('Unsupported written note duration in measure '+m.number+'. Try pitch-only.');
     if(prior&&priorTie&&g.every(n=>n.tieStop)){made[0].tieFrom=true;prior.tieTo=true;}
     events.push(...made);prior=made[made.length-1];priorTie=!overlap&&g.every(n=>n.tieStart);at=finish;
@@ -168,6 +170,60 @@ export function toRhythm(part:ScorePart,s:Selection):Exercise{
  }
  if(!s.allowSilent&&!Object.values(parts).some(b=>b.some(m=>m.events.some(e=>!e.rest&&!e.tieFrom))))throw Error('No playable notes in that selection.');
  return {parts,meters:measures.map(m=>m.meter),measureLengths:measures.map(m=>m.length),measureLabels:measures.map(m=>m.number)};
+}
+// Preserve the actual time intervals. Chords with equal duration in a
+// single MusicXML voice become one attack; unequal lengths get separate lanes.
+type NoteGroup={first:ScoreNote;notes:ScoreNote[]};
+function splitRhythm(measures:ScoreMeasure[],s:Selection):Exercise{
+ const parts:Exercise['parts']={};
+ for(const {hand,staff} of selectedHands(s)){
+  const lanes:Lane[]=[hand,hand==='left'?'left2':'right2'];
+  const bars:[{meter:Meter;events:Event[]}[],{meter:Meter;events:Event[]}[]]=[[],[]];
+  const pref=new Map<string,number>();
+  const previous:[{group:NoteGroup;event:Event}|undefined,{group:NoteGroup;event:Event}|undefined]=[undefined,undefined];
+  let secondUsed=false;
+  const signature=(g:NoteGroup)=>g.notes.map(n=>n.pitch?.midi??-1).sort((a,b)=>a-b).join(',');
+  const tied=(a:NoteGroup,b:NoteGroup)=>a.first.voice===b.first.voice&&a.notes.every(n=>n.tieStart)&&b.notes.every(n=>n.tieStop)&&signature(a)===signature(b);
+  for(const [mi,m] of measures.entries()){
+   const notes=m.notes.filter(n=>n.staff===staff),groups=new Map<string,NoteGroup>();
+   for(const n of notes.filter(n=>!n.rest)){
+    const key=[n.voice,n.start.n,n.start.d,n.duration.n,n.duration.d,n.tieStart,n.tieStop].join('/');
+    const g=groups.get(key);if(g)g.notes.push(n);else groups.set(key,{first:n,notes:[n]});
+   }
+   const ordered=[...groups.values()].sort((a,b)=>compare(a.first.start,b.first.start)||Number(b.first.tieStop)-Number(a.first.tieStop)||a.first.voice.localeCompare(b.first.voice,undefined,{numeric:true})||compare(b.first.duration,a.first.duration));
+   const ends=[frac(0),frac(0)],events:[Event[],Event[]]=[[],[]],laneVoices=[new Set<string>(),new Set<string>()];
+   for(const g of ordered){
+    const n=g.first,finish=add(n.start,n.duration);
+    if(compare(finish,m.length)>0)throw Error('Measure '+m.number+' exceeds its recorded duration.');
+    const free=[0,1].filter(i=>compare(ends[i],n.start)<=0);
+    const tieLane=free.find(i=>previous[i]&&equal(ends[i],n.start)&&tied(previous[i]!.group,g));
+    const preferred=pref.get(n.voice);
+    // Keep a voice in its usual lane whenever possible. Unequal chord
+    // lengths may need a spare lane, even when the voice IDs are identical.
+    const i=tieLane??(preferred!==undefined&&free.includes(preferred)?preferred:free[0]);
+    if(i===undefined)throw Error('Measure '+m.number+' has more than two simultaneous independent note lengths on staff '+staff+'. Select a smaller section, simplify overlaps, or use pitch-only.');
+    if(i===1)secondUsed=true;
+    if(!pref.has(n.voice))pref.set(n.voice,i);
+    laneVoices[i].add(n.voice);
+    const prefix=lanes[i]+'-'+mi;
+    if(compare(ends[i],n.start)<0){events[i].push(...gapEvents(ends[i],n.start,prefix+'-gap-'+events[i].length,notes.filter(r=>r.rest&&r.voice===n.voice)));previous[i]=undefined;}
+    const repr=g.notes.find(x=>x.den);
+    const made:Event[]=repr?[{id:prefix+'-note-'+events[i].length,start:n.start,duration:n.duration,den:repr.den,dots:repr.dots,rest:false,tuplet:repr.tuplet?{...repr.tuplet,id:'',index:0}:undefined}]:gapEvents(n.start,finish,prefix+'-written-'+events[i].length,[]).map((e,j,a)=>({...e,rest:false,tieFrom:j>0,tieTo:j<a.length-1}));
+    if(previous[i]&&equal(ends[i],n.start)&&tied(previous[i]!.group,g)){made[0].tieFrom=true;previous[i]!.event.tieTo=true;}
+    events[i].push(...made);previous[i]={group:g,event:made[made.length-1]};ends[i]=finish;
+   }
+   for(let i=0;i<2;i++){
+    const prefix=lanes[i]+'-'+mi,rests=notes.filter(r=>r.rest&&(laneVoices[i].has(r.voice)||pref.get(r.voice)===i));
+    if(compare(ends[i],m.length)<0){events[i].push(...gapEvents(ends[i],m.length,prefix+'-end',rests));previous[i]=undefined;}
+    let index=0,id=0,last='';
+    for(const e of events[i]){if(e.tuplet){const key=e.tuplet.count+':'+e.tuplet.inTimeOf;if(key!==last||index>=e.tuplet.count){index=0;id++;}e.tuplet.id=prefix+'-tuplet-'+id;e.tuplet.index=index++;last=key;}else{last='';index=0;}}
+    bars[i].push({meter:m.meter,events:events[i]});
+   }
+  }
+  parts[lanes[0]]=bars[0];if(secondUsed)parts[lanes[1]]=bars[1];
+ }
+ if(!s.allowSilent&&!Object.values(parts).some(b=>b.some(m=>m.events.some(e=>!e.rest&&!e.tieFrom))))throw Error('No playable notes in that selection.');
+ return {parts,meters:measures.map(m=>m.meter),measureLengths:measures.map(m=>m.length),measureLabels:measures.map(m=>m.number),independentVoices:true};
 }
 export function toPitchGroups(part:ScorePart,s:Selection):PitchGroup[]{
  const measures=range(part,s),out:PitchGroup[]=[];

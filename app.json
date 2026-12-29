@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Music Practice",
+    "name": "Practivace",
     "slug": "music-practice",
-    "version": "8.0.0",
+    "version": "11.0.0",
     "orientation": "portrait",
     "ios": {
       "supportsTablet": true,

@@ -17,4 +17,4 @@ http.createServer((req,res)=>{
  if(range){start=range[1]?Number(range[1]):Math.max(0,st.size-Number(range[2]));end=range[1]&&range[2]?Math.min(end,Number(range[2])):end;if(start>end||start>=st.size){res.writeHead(416,{'Content-Range':'bytes */'+st.size});return res.end();}status=206;headers['Content-Range']='bytes '+start+'-'+end+'/'+st.size;}
  headers['Content-Length']=Math.max(0,end-start+1);res.writeHead(status,headers);
  if(req.method==='HEAD'||!st.size)res.end();else createReadStream(file,{start,end}).pipe(res);
-}).listen(port,host,()=>console.log('Music Practice running at http://'+host+':'+port));
+}).listen(port,host,()=>console.log('Practivace running at http://'+host+':'+port));

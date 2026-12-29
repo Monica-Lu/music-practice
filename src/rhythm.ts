@@ -29,12 +29,17 @@ export type Tuplet={count:number;inTimeOf:number};
 export const TUPLETS:Tuplet[]=[{count:2,inTimeOf:3},{count:3,inTimeOf:2},{count:4,inTimeOf:3},{count:5,inTimeOf:4},{count:6,inTimeOf:4},{count:7,inTimeOf:4},{count:8,inTimeOf:6},{count:9,inTimeOf:8}];
 export const ratioId=(t:Tuplet)=>`${t.count}:${t.inTimeOf}`;
 export type Hand='left'|'right';
+export type Lane=Hand|'left2'|'right2';
+export const LANES:Lane[]=['left','left2','right','right2'];
+export const laneHand=(l:Lane):Hand=>l.startsWith('left')?'left':'right';
+export const laneKey=(l:Lane)=>({left:'S',left2:'D',right:'J',right2:'K'}[l]);
+export const laneLabel=(l:Lane,split=false)=> (laneHand(l)==='left'?'LH':'RH')+(split?' '+(l.endsWith('2')?'2':'1'):'');
 export type HandMode='right'|'left'|'both';
 export type RhythmSettings={meters:Meter[];bars:number;values:string[];restProbability:number;tuplets:Tuplet[];tupletBases:number[];tupletWeight:number;syncopation:boolean;ties:boolean;scotch:boolean;mixed:boolean;hands:HandMode};
 export const DEFAULT:RhythmSettings={meters:[meterFrom('4/4')],bars:2,values:['4:0','8:0','16:0','4:1','8:1'],restProbability:.2,tuplets:[],tupletBases:[8],tupletWeight:.35,syncopation:false,ties:false,scotch:false,mixed:false,hands:'right'};
 export type Event={id:string;start:Fraction;duration:Fraction;den:number;dots:number;rest:boolean;tieFrom?:boolean;tieTo?:boolean;tuplet?:Tuplet&{id:string;index:number}};
 export type Bar={meter:Meter;events:Event[]};
-export type Exercise={parts:Partial<Record<Hand,Bar[]>>;meters:Meter[];measureLengths?:Fraction[];measureLabels?:string[]};
+export type Exercise={parts:Partial<Record<Lane,Bar[]>>;meters:Meter[];measureLengths?:Fraction[];measureLabels?:string[];independentVoices?:boolean};
 type Atom={den:number;dots:number;duration:Fraction;tuplet?:Tuplet&{index:number}};
 type Block={ticks:number;atoms:Atom[];kind:'regular'|'tuplet'|'pattern'};
 const weighted=<T,>(items:T[],weights:number[],rand:()=>number)=>{let r=rand()*weights.reduce((a,b)=>a+b,0);for(let i=0;i<items.length;i++){r-=weights[i];if(r<0)return items[i];}return items[items.length-1];};
@@ -104,7 +109,7 @@ export function generateExercise(s:RhythmSettings,rand=Math.random):Exercise {
 // Compound meters use dotted beat; additive meters use denominator-note BPM,
 // with metronome attacks on the selected uneven beat group boundaries.
 export function tempoUnit(m:Meter){return m.groups.every(g=>g===3)?3/m.d:1/m.d;}
-export type Attack={id:string;ms:number;hand:Hand;durationMs:number};
+export type Attack={id:string;ms:number;hand:Lane;durationMs:number};
 export type Beat={ms:number;number:number;accent:boolean};
 export type Timeline={attacks:Attack[];beats:Beat[];duration:number;countIn:Beat[];countInDuration:number;measureStarts:number[]};
 export function timeline(e:Exercise,bpm:number,countMeasures:number):Timeline{
@@ -114,7 +119,7 @@ export function timeline(e:Exercise,bpm:number,countMeasures:number):Timeline{
     const factor=60000/bpm/tempoUnit(m);
     const bounds=boundaries(m),measureLength=e.measureLengths?.[i]?num(e.measureLengths[i]):m.n/m.d;
     bounds.slice(0,-1).filter(b=>b/256<measureLength-1e-10).forEach((b,j)=>beats.push({ms:offset+b/256*factor,number:j+1,accent:j===0}));
-    for(const hand of ['left','right'] as Hand[])for(const event of e.parts[hand]?.[i].events??[]){
+    for(const hand of LANES)for(const event of e.parts[hand]?.[i].events??[]){
       if(!event.rest&&!event.tieFrom)attacks.push({id:event.id,ms:offset+num(event.start)*factor,hand,durationMs:num(event.duration)*factor});
       else if(event.tieFrom&&!event.rest){const prior=attacks.filter(a=>a.hand===hand);const previous=prior[prior.length-1];if(previous)previous.durationMs+=num(event.duration)*factor;}
     }
@@ -145,8 +150,27 @@ export function nextStreak(streak:number,pass:boolean,target:number){return pass
 export type HeldTap={start:number;end?:number};
 export type Feedback={id:string;status:'correct'|'wrong'|'missing'};
 export type GradingMode='tap'|'hold';
-export type TimingDetail={id:string;onsetError:number|null;holdError:number|null;timing:'perfect'|'on-time'|'early-late'|'missed';holdCorrect:boolean|null};
-export function evaluateHeld(expected:Attack[],actual:HeldTap[],tolerance:number,finish:number,mode:GradingMode='hold'){
+export type TimingDetail={id:string;onsetError:number|null;holdError:number|null;holdLimit?:number;holdEarlyLimit?:number;holdLateLimit?:number;timing:'perfect'|'on-time'|'early-late'|'missed';holdCorrect:boolean|null};
+export type HoldTolerance='strict'|'normal'|'lenient'|'custom';
+export type CustomHoldTolerance={early:number;late:number};
+export const MAX_CUSTOM_HOLD_MS=1000;
+export const DEFAULT_CUSTOM_HOLD:CustomHoldTolerance={early:100,late:150};
+export function normalizeCustomHold(value:unknown):CustomHoldTolerance{
+ const o=value&&typeof value==='object'?value as Partial<CustomHoldTolerance>:{};
+ const ms=(v:unknown,fallback:number)=>typeof v==='number'&&Number.isFinite(v)?Math.min(MAX_CUSTOM_HOLD_MS,Math.max(0,Math.round(v))):fallback;
+ return {early:ms(o.early,DEFAULT_CUSTOM_HOLD.early),late:ms(o.late,DEFAULT_CUSTOM_HOLD.late)};
+}
+// Independent of onset matching. Relative tolerance makes long notes playable,
+// and a modest absolute allowance accounts for release jitter on touch screens.
+export function holdToleranceBounds(duration:number,preset:HoldTolerance='normal',custom:CustomHoldTolerance=DEFAULT_CUSTOM_HOLD){
+  if(preset==='custom')return normalizeCustomHold(custom);
+
+  const [floor,ratio,cap]=preset==='strict'?[35,.15,150]:preset==='lenient'?[100,.40,450]:[65,.28,300];
+  const limit=Math.min(duration*.6,cap,Math.max(floor,duration*ratio));return {early:limit,late:limit};
+}
+// The longer-release allowance determines when grading can safely finish.
+export function holdToleranceMs(duration:number,preset:HoldTolerance='normal',custom:CustomHoldTolerance=DEFAULT_CUSTOM_HOLD){return holdToleranceBounds(duration,preset,custom).late;}
+export function evaluateHeld(expected:Attack[],actual:HeldTap[],tolerance:number,finish:number,mode:GradingMode='hold',holdPreset:HoldTolerance='normal',custom:CustomHoldTolerance=DEFAULT_CUSTOM_HOLD){
   const remaining=[...actual].sort((a,b)=>a.start-b.start),feedback:Feedback[]=[],extras:HeldTap[]=[],errors:number[]=[];
   const details:TimingDetail[]=[];let matched=0,missed=0,wrong=0;
   expected.forEach((a,i)=>{
@@ -158,11 +182,12 @@ export function evaluateHeld(expected:Attack[],actual:HeldTap[],tolerance:number
     if(!t){missed++;feedback.push({id:a.id,status:'missing'});details.push({id:a.id,onsetError:null,holdError:null,timing:'missed',holdCorrect:null});return;}
     const error=t.start-a.ms;errors.push(error);
     const onsetLimit=Math.min(tolerance,i?.49*(a.ms-expected[i-1].ms):Infinity,i+1<expected.length?.49*(expected[i+1].ms-a.ms):Infinity);
-    const holdLimit=Math.min(tolerance,a.durationMs*.25);
+    const bounds=holdToleranceBounds(a.durationMs,holdPreset,custom);
+    const holdLimit=Math.max(bounds.early,bounds.late);
     const holdError=t.end===undefined?null:t.end-t.start-a.durationMs;
-    const holdCorrect=holdError!==null&&Math.abs(holdError)<=holdLimit;
+    const holdCorrect=holdError!==null&&t.end!==undefined&&t.end>t.start&&holdError>=-bounds.early-1e-7&&holdError<=bounds.late+1e-7;
     const timing=Math.abs(error)<=Math.min(30,onsetLimit/2)?'perfect':Math.abs(error)<=onsetLimit?'on-time':'early-late';
-    details.push({id:a.id,onsetError:error,holdError,timing,holdCorrect:mode==='hold'?holdCorrect:null});
+    details.push({id:a.id,onsetError:error,holdError,holdLimit,holdEarlyLimit:bounds.early,holdLateLimit:bounds.late,timing,holdCorrect:mode==='hold'?holdCorrect:null});
     const correct=timing!=='early-late'&&(mode==='tap'||holdCorrect);
     if(correct)matched++;else wrong++;feedback.push({id:a.id,status:correct?'correct':'wrong'});
   });extras.push(...remaining);

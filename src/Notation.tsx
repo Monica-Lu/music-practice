@@ -1,10 +1,12 @@
-import React from 'react';
-import {View,ScrollView,Text as RNText,useWindowDimensions} from 'react-native';
+import {theme} from './theme';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {View,ScrollView,Text as RNText,useWindowDimensions,Pressable,Platform} from 'react-native';
 import Svg,{G,Line,Path,Rect,Text} from 'react-native-svg';
 import {glyphs,GlyphName} from './bravura';
-import {Bar,Duration,Event,Exercise,Hand,boundaries,num,Feedback,tempoUnit} from './rhythm';
+import {Bar,Duration,Event,Exercise,Lane,LANES,laneLabel,boundaries,num,Feedback,tempoUnit} from './rhythm';
 
-const ink='#17283a', highlight='#007b72', S=.045;
+import {clockMs,clampScroll,followScoreX,type ScoreClock} from "./scoreScroll";
+const ink=theme.notation, highlight=theme.accent, S=.045;
 export function Glyph({name,x,y,scale=S,color=ink}:{name:GlyphName;x:number;y:number;scale?:number;color?:string}){
   return <Path d={glyphs[name].d} transform={`translate(${x} ${y}) scale(${scale} ${-scale})`} fill={color}/>;
 }
@@ -57,16 +59,16 @@ function LineOfRhythm({bar,y,xOf,end,active,first,last,feedback,extras}:{bar:Bar
   const tuplets:Record<string,Event[]>={};
   bar.events.forEach(e=>{if(e.tuplet)(tuplets[e.tuplet.id]??=[]).push(e);});
   return <G>
-    <Line x1={7} x2={end} y1={y} y2={y} stroke="#9aaab6" strokeWidth={.9}/>
+    <Line x1={7} x2={end} y1={y} y2={y} stroke={theme.staffLine} strokeWidth={.9}/>
     <Line x1={end} x2={end} y1={y-14} y2={y+14} stroke={ink} strokeWidth={last?2:1.2}/>
     {first&&<>{digits(bar.meter.n,13,y-4)}{digits(bar.meter.d,13,y+13)}</>}
     {bar.events.map((e,i)=><G key={e.id}>
       <Symbol e={e} x={xOf(e)} y={y} beamed={beamed.has(e.id)} color={color(e)}/>
-      {feedback.filter(f=>f.id===e.id).map(f=><Text key={f.id} x={xOf(e)+6} y={y+36} fontSize={18} fontWeight="bold" textAnchor="middle" fill={f.status==='correct'?'#087e70':'#d13b35'}>{f.status==='correct'?'✓':f.status==='missing'?'−':'×'}</Text>)}
+      {feedback.filter(f=>f.id===e.id).map(f=><Text key={f.id} x={xOf(e)+6} y={y+32} fontSize={18} fontWeight="bold" textAnchor="middle" fill={f.status==='correct'?theme.success:theme.error}>{f.status==='correct'?'✓':f.status==='missing'?'−':'×'}</Text>)}
       {e.tieTo&&<Path d={`M ${xOf(e)+8} ${y+8} Q ${(xOf(e)+(bar.events[i+1]?xOf(bar.events[i+1])+8:end))/2} ${y+22} ${bar.events[i+1]?xOf(bar.events[i+1])+6:end} ${y+8}`} stroke={color(e)} strokeWidth={1.5} fill="none"/>}
       {i===0&&e.tieFrom&&<Path d={`M 42 ${y+8} Q ${(42+xOf(e))/2} ${y+21} ${xOf(e)+6} ${y+8}`} stroke={ink} strokeWidth={1.5} fill="none"/>}
     </G>)}
-    {extras.map((x,i)=><Text key={`extra-${i}`} x={x} y={y+51} fontSize={17} fill="#d13b35" textAnchor="middle">×</Text>)}
+    {extras.map((x,i)=><Text key={`extra-${i}`} x={x} y={y+43} fontSize={17} fill={theme.error} textAnchor="middle">×</Text>)}
     {groups.map((g,i)=><G key={i}>
       {Array.from({length:Math.max(...g.map(e=>flags(e.den)))},(_,level)=>g.map((e,j)=>{
         if(flags(e.den)<=level)return null;
@@ -80,25 +82,55 @@ function LineOfRhythm({bar,y,xOf,end,active,first,last,feedback,extras}:{bar:Bar
     </G>)}
     {Object.entries(tuplets).map(([id,es])=>{
       const a=xOf(es[0]),b=xOf(es[es.length-1])+14,mid=(a+b)/2,ty=y-45,t=es[0].tuplet!;
-      const title=`${t.count}:${t.inTimeOf}`,gap=title.length*3.5;
-      return <G key={id}><Path d={`M ${a} ${ty+5} V ${ty} H ${mid-gap} M ${mid+gap} ${ty} H ${b} V ${ty+5}`} stroke={ink} strokeWidth={1} fill="none"/><Text x={mid} y={ty+4} fontSize={11} fill={ink} textAnchor="middle">{title}</Text></G>;
+      const title=t.inTimeOf===2&&t.count===3?'3':t.count+':'+t.inTimeOf,gap=title.length*3.5;
+      return <G key={id}>{es.length>1&&<Path d={`M ${a} ${ty+5} V ${ty} H ${mid-gap} M ${mid+gap} ${ty} H ${b} V ${ty+5}`} stroke={ink} strokeWidth={1} fill="none"/>}<Text x={mid} y={ty+4} fontSize={11} fill={ink} textAnchor="middle">{title}</Text></G>;
     })}
   </G>;
 }
-export function RhythmScore({exercise,active=[],feedback=[],extraTaps={},bpm=80,currentMeasure=-1,onMeasureLayout}:{exercise:Exercise;active?:string[];feedback?:Feedback[];extraTaps?:Partial<Record<Hand,number[]>>;bpm?:number;currentMeasure?:number;onMeasureLayout?:(i:number,y:number,height:number)=>void}){
-  const {width}=useWindowDimensions();const hands=(['right','left'] as Hand[]).filter(h=>exercise.parts[h]);
-  return <View style={{gap:12}}>
-    {exercise.meters.map((m,i)=>{
-      const times=[...new Set(hands.flatMap(h=>exercise.parts[h]![i].events.map(e=>num(e.start))))].sort((a,b)=>a-b);
-      const start=63, step=Math.max(37,(Math.min(width,560)-110)/Math.max(1,times.length));const end=start+times.length*step+12;
-      const offset=exercise.meters.slice(0,i).reduce((sum,m,j)=>sum+(exercise.measureLengths?.[j]?num(exercise.measureLengths[j]):m.n/m.d)*60000/bpm/tempoUnit(m),0);const factor=60000/bpm/tempoUnit(m),len=exercise.measureLengths?.[i]?num(exercise.measureLengths[i]):m.n/m.d;const extraX=(ms:number)=>{const t=(ms-offset)/factor;const points=[...times,len];let j=points.findIndex(v=>v>t)-1;if(j<0)j=0;return start+(j+(t-points[j])/(points[j+1]-points[j]))*step;};
-      const totalWidth=Math.max(300,end+12);const xOf=(e:Event)=>start+times.indexOf(num(e.start))*step;
-      return <View key={i} onLayout={e=>onMeasureLayout?.(i,e.nativeEvent.layout.y,e.nativeEvent.layout.height)} style={{borderRadius:14,borderWidth:2,borderColor:currentMeasure===i?'#087e70':'#dce4e9',backgroundColor:currentMeasure===i?'#f1faf8':'white',padding:10}}>
-        <RNText style={{color:'#526675',fontSize:12,fontWeight:'600'}}>Measure {exercise.measureLabels?.[i]??i+1} · {m.n}/{m.d} · {m.groups.join('+')}</RNText>
-        <ScrollView horizontal showsHorizontalScrollIndicator={true}><Svg width={totalWidth} height={hands.length*132} viewBox={`0 0 ${totalWidth} ${hands.length*132}`}>
-          {hands.map((h,j)=><G key={h}><Text x={9} y={j*132+13} fill="#526675" fontSize={11}>{h==='left'?'LH':'RH'}</Text><LineOfRhythm bar={exercise.parts[h]![i]} y={j*132+72} xOf={xOf} end={end} active={new Set(active)} first={true} last={i===exercise.meters.length-1} feedback={feedback} extras={(extraTaps[h]??[]).filter(t=>t>=offset&&t<offset+len*factor).map(extraX)}/></G>)}
-        </Svg></ScrollView>
-      </View>;
-    })}
-  </View>;
+type ScoreProps={exercise:Exercise;active?:string[];feedback?:Feedback[];extraTaps?:Partial<Record<Lane,number[]>>;bpm?:number;currentMeasure?:number;playheadMs?:number;clock?:ScoreClock;follow?:boolean;onMeasureLayout?:(i:number,y:number,height:number)=>void};
+function MeasureCard({exercise,i,active,feedback,extraTaps,bpm,currentMeasure,playheadMs,clock,follow,onMeasureLayout}:{exercise:Exercise;i:number;active:string[];feedback:Feedback[];extraTaps:Partial<Record<Lane,number[]>>;bpm:number;currentMeasure:number;playheadMs:number;clock?:ScoreClock;follow:boolean;onMeasureLayout?:ScoreProps['onMeasureLayout']}){
+ const {width}=useWindowDimensions(),[available,setAvailable]=useState(Math.max(100,Math.min(790,width-52))),scroll=useRef<React.ComponentRef<typeof ScrollView>>(null),scrolled=useRef(0);
+ const hands=(['right','right2','left','left2'] as Lane[]).filter(h=>exercise.parts[h]),m=exercise.meters[i],len=exercise.measureLengths?.[i]?num(exercise.measureLengths[i]):m.n/m.d;
+ const beatTimes=boundaries(m).map(v=>v/256).filter(v=>v<len-1e-9);
+ const events=hands.flatMap(h=>exercise.parts[h]![i].events);
+ const times=[...new Set([0,...beatTimes,...events.map(e=>num(e.start)),len])].sort((a,b)=>a-b);
+ const start=61,points=[start],minSpacing=26;
+ for(let j=0;j<times.length-1;j++){
+  const here=events.filter(e=>Math.abs(num(e.start)-times[j])<1e-10);
+  const dots=Math.max(0,...here.map(e=>e.dots)),flag=here.some(e=>e.den>=8&&!e.rest)?5:0;
+  points.push(points[j]+Math.max(minSpacing+dots*6+flag,(times[j+1]-times[j])*330));
+ }
+ const natural=points.at(-1)!+18,totalWidth=Math.max(available,natural,220),stretch=Math.max(1,(totalWidth-start-18)/(points.at(-1)!-start));
+ const locations=points.map(x=>start+(x-start)*stretch),end=locations.at(-1)!;
+ const xAt=(t:number)=>{if(t<=0)return start;if(t>=len)return end;let j=times.findIndex(v=>v>t)-1;j=Math.max(0,j);return locations[j]+(locations[j+1]-locations[j])*(t-times[j])/(times[j+1]-times[j]);};
+ const xOf=(e:Event)=>xAt(num(e.start));
+ const offset=exercise.meters.slice(0,i).reduce((sum,m,j)=>sum+(exercise.measureLengths?.[j]?num(exercise.measureLengths[j]):m.n/m.d)*60000/bpm/tempoUnit(m),0),factor=60000/bpm/tempoUnit(m),playing=currentMeasure===i;
+ const [liveMs,setLiveMs]=useState(playheadMs);
+ const height=hands.length*110+10,overflow=totalWidth>available+3;
+ const relative=((playing&&clock?liveMs:playheadMs)-offset)/factor,playX=xAt(relative);
+ function scrollTo(x:number){
+  const ref=scroll.current;
+  const node=Platform.OS==='web'?ref?.getScrollableNode?.() as unknown as HTMLElement|undefined:undefined;
+  const target=clampScroll(x,node?.scrollWidth||totalWidth,node?.clientWidth||available);
+  scrolled.current=target;
+  if(node&&typeof node.scrollLeft==='number')node.scrollLeft=target;else ref?.scrollTo({x:target,animated:false});
+ }
+ useEffect(()=>{if(playing&&follow)scrollTo(0);},[playing,clock,follow]);
+ useEffect(()=>{if(!playing||!clock)return;const tick=()=>setLiveMs(clockMs(clock,performance.now()));tick();const id=setInterval(tick,40);return()=>clearInterval(id);},[playing,clock]);
+ useEffect(()=>{if(playing&&follow&&overflow){const x=followScoreX(playX,scrolled.current,totalWidth,available);if(Math.abs(x-scrolled.current)>1)scrollTo(x);}},[playing,follow,playX,totalWidth,available,overflow]);
+ const drawing=useMemo(()=> <Svg width={totalWidth} height={height} viewBox={`0 0 ${totalWidth} ${height}`}>
+     {beatTimes.map((t,j)=><G key={j}><Line x1={xAt(t)} x2={xAt(t)} y1={13} y2={height-9} stroke={theme.line} strokeDasharray="3 5"/><Text x={xAt(t)+2} y={11} fill={theme.muted} fontSize={10}>{j+1}</Text></G>)}
+     {hands.map((h,j)=><G key={h}><Text x={8} y={j*110+29} fill={theme.muted} fontSize={11} fontWeight="600">{laneLabel(h,exercise.independentVoices)}</Text><LineOfRhythm bar={exercise.parts[h]![i]} y={j*110+63} xOf={xOf} end={end} active={new Set(active)} first={true} last={i===exercise.meters.length-1} feedback={feedback} extras={(extraTaps[h]??[]).filter(t=>t>=offset&&t<offset+len*factor).map(t=>xAt((t-offset)/factor))}/></G>)}
+    </Svg>,[exercise,i,active,feedback,extraTaps,bpm,totalWidth,available]);
+ return <View onLayout={e=>onMeasureLayout?.(i,e.nativeEvent.layout.y,e.nativeEvent.layout.height)} style={{borderRadius:15,borderWidth:1.5,borderColor:playing?theme.accent:theme.line,backgroundColor:playing?theme.soft:theme.white,padding:10,gap:4,minWidth:0,maxWidth:'100%'}}>
+  <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',gap:6}}><RNText style={{color:theme.ink,fontSize:13,fontWeight:'700'}}>Measure {exercise.measureLabels?.[i]??i+1} <RNText style={{color:theme.muted,fontWeight:'500'}}>· {m.n}/{m.d}</RNText></RNText>{overflow&&<View style={{flexDirection:'row',gap:6,alignItems:'center'}}><RNText style={{color:theme.muted,fontSize:11}}>Swipe</RNText>{([-1,1] as const).map(dir=><Pressable key={dir} accessibilityRole="button" accessibilityLabel={dir<0?'Scroll measure left':'Scroll measure right'} onPress={()=>scrollTo(scrolled.current+dir*available*.72)} style={{minWidth:36,minHeight:38,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:theme.line,borderRadius:8,backgroundColor:theme.white}}><RNText style={{fontSize:18,color:theme.accent}}>{dir<0?'←':'→'}</RNText></Pressable>)}</View>}</View>
+  <View onLayout={e=>{const w=e.nativeEvent.layout.width;if(w>50&&Math.abs(w-available)>2)setAvailable(w);}} style={{width:'100%',minWidth:0,overflow:'hidden'}}>
+   <ScrollView ref={scroll} horizontal onScroll={e=>{scrolled.current=e.nativeEvent.contentOffset.x;}} scrollEventThrottle={16} showsHorizontalScrollIndicator={overflow} style={{width:'100%',minWidth:0,maxWidth:'100%',flexGrow:0,flexShrink:1}} contentContainerStyle={{width:totalWidth,minWidth:totalWidth,flexGrow:0}}>
+    <View style={{width:totalWidth,height,position:'relative',flexShrink:0}}>{drawing}{playing&&relative>=0&&relative<=len&&<View pointerEvents="none" style={{position:'absolute',left:playX-3,top:15,bottom:8,width:2,opacity:.65,backgroundColor:theme.accent}}/>}</View>
+   </ScrollView>
+  </View>
+ </View>;
+}
+export function RhythmScore({exercise,active=[],feedback=[],extraTaps={},bpm=80,currentMeasure=-1,playheadMs=0,clock,follow=true,onMeasureLayout}:ScoreProps){
+ return <View style={{gap:10,width:'100%',minWidth:0}}>{exercise.meters.map((_,i)=><MeasureCard key={i} {...{exercise,i,active,feedback,extraTaps,bpm,currentMeasure,playheadMs:currentMeasure===i?playheadMs:0,clock:currentMeasure===i?clock:undefined,follow,onMeasureLayout}}/>)}</View>;
 }

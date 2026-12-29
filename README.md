@@ -1,7 +1,7 @@
-# Music Practice 8 — GitHub Pages + private Mac sync + Google Drive
+# Practivace 11 — GitHub Pages + private Mac sync + Google Drive
 
 The V7 sage-green piano studio and all exercise features remain unchanged.
-V8 is still an offline-capable installable PWA. No Expo Go, App Store,
+Practivace V11 is still an offline-capable installable PWA. No Expo Go, App Store,
 Supabase or paid backend needed. All integrations are optional.
 
 **Architecture:** GitHub Pages serves public compiled app code. Cloudflare
@@ -10,9 +10,104 @@ a merged practice dataset in PostgreSQL. Google Drive stores media that you
 choose to upload directly from the app and optional portable database backups.
 The app keeps its local journal and practice history so exercises work offline.
 
+
+## Upgrading from Version 10 (recommended before configuring sync)
+
+**Keep the existing GitHub repository, Pages address, and browser origin.** The new
+name is Practivace; the internal package/slug, backup format, browser storage keys,
+Mac API paths and existing Google Drive folder remain compatible. Do not rename
+your GitHub repository or change its Pages URL just to rename the app.
+
+1. Export a practice-data backup from **Progress → Database** on each device
+   before changing versions. Keep recordings and score originals separately.
+2. Unzip this release and copy its contents into your existing local Git repository
+   (including the hidden `.github` folder), retaining your existing `.git` folder,
+   any local `.env.sync` file and private media/database files. Never commit those.
+3. In the existing repository, run `npm ci`, `npm run typecheck`,
+   `npm test`, and `npm run build:web`. Try `npm start` on the Mac.
+4. Commit and push the source changes to your existing main branch. The existing
+   GitHub Pages workflow rebuilds the web app. No new cloud setup is needed.
+5. After deployment, reopen/refresh the same HTTPS app URL; fully close and reopen
+   the Home Screen app if the previous offline worker is still active. iOS may
+   retain the old installed label/icon. Do not remove the installed app without
+   exporting data first, because local storage can be lost.
+
+### V11 changes
+- Rhythm Studio and imported rhythm practice have independent **Vertical follow**
+  and **Horizontal follow** controls. During demos and attempts, long measures
+  follow a playback-clock cursor horizontally, reset to the beginning when a
+  new measure starts, and leave room to read ahead. Swipe or use the arrow
+  buttons to inspect a measure; disable horizontal follow to browse during
+  playback without it moving back to the cursor.
+- Open the Home gear or desktop sidebar → **Customization**. Choose Classic,
+  New Year, Christmas, Easter, Thanksgiving, Valentine’s Day, Birthday, Spring,
+  Summer, Autumn, or Winter. All support light, dark and system mode. Birthday
+  has a separate custom color; Classic remembers its own accent. Decorations
+  can be disabled without removing the palette. Themes are selected manually,
+  not automatically on calendar dates. The installed PWA icon is unchanged.
+- **Customization → Sounds & volume** now contains the shared metronome/rhythm
+  controls (they have moved out of the individual practice screens). There are
+  29 sound options in total, including the 13 originals and 16 new synthetic
+  one-shots: sleigh bells, gong, party pop, party horn, music box, bell,
+  wind chime, egg shaker, bird chirp, turkey gobble, acorn knock, heartbeat,
+  ocean shaker, conga, leaf rustle and ice chime. Preview each role.
+  Choose Manual sounds or Match theme sounds; the latter uses the selected
+  theme’s four-role mix without overwriting manual preferences or volumes.
+  Existing users stay on their existing manual mix by default.
+- The new sound assets are bundled and precached. No new setup, paid service,
+  or storage migration is required. Recalibrate if changing sound or audio
+  output affects timing. All sounds are original synthesized percussion-like
+  effects rather than professional instrument samples.
+
+### V10 changes (retained)
+- Rhythm Studio and My sheet music rhythm practice: select **Hold → Custom** for
+  fixed early-release (−ms) and late-release (+ms) allowances, each 0–1000 ms.
+  Type an exact value, step by 10 ms, or choose a symmetric preset.
+  Default custom allowances are −100/+150 ms. Onset grading stays independent;
+  a missed release or cancelled touch remains incorrect. The chosen values are
+  saved using the existing timing preference key. Highly lenient early values
+  can accept a short press on a short written note.
+- **Sounds & volume**, now available in Customization:
+  independently choose beat/subdivision, accented beat, left and right rhythm
+  sounds. The 13 existing choices work in rhythm practice, score demos and the shared
+  metronome. Preview a sound, adjust metronome/rhythm volume independently
+  (original mix: 25% and 100%), or reset. Open Customization after stopping practice. The sound settings are shared on this
+  device and are stored locally. Calibrate again if you change sound or output.
+- Original synthetic clicks and sustained tone demos remain the default. The
+  added percussion sounds are original synthesized hits, not live instrument
+  recordings, and work offline. Percussion rings/decays naturally rather than
+  sustaining for the whole held note. The PWA uses scheduled Web Audio;
+  pre-generated fallback WAVs are also included.
+
+### V9 changes (retained)
+
+- Appearance (Home gear / Customization): light, dark, system or custom hex accent
+  color. Original pine is the default. The web app recolors its interface,
+  header piano logo and theme metadata; the installed iOS launcher icon remains
+  the original default asset. Preferences are local to each browser.
+- Rhythm Studio: tap and hold still grade separately. Hold mode offers strict,
+  normal and lenient release tolerance, separate from onset tolerance. Normal
+  uses 28% of duration with a 65 ms floor and 300 ms ceiling (also capped at 60%
+  of very short notes); strict and lenient adjust these bounds. Review the
+  duration feedback, including missed releases, in Timing analysis. Web pads
+  capture pointer down/up independently; keyboard supports S / D / J / K.
+- My sheet music → Rhythm only → Voice handling: one voice per hand (original
+  exact projection), Independent voices (preserve up to two simultaneous note
+  lengths per staff), or Simplify overlaps (explicitly modifies note lengths).
+  Matched-duration chord notes within each voice become one attack, and a second
+  lane appears when needed. More than two simultaneously sounding independent
+  groups, corrupt scan durations, or invalid measure positions are explicitly
+  reported. No missing score content is invented.
+- Imported rhythm: Listen to the section or individual lanes, optionally with
+  sustained demo sounds in Hold mode. New beat-aligned spacing, compact labeled
+  lanes, horizontal scrolling for dense bars, and an automatic playback
+  indicator. Actual MusicXML duration, not a contradictory scanned glyph, drives
+  timing and notation.
+
+
 ## 1. Preview immediately on Mac
 
-Unzip into a new folder, open music-practice-v8 in VS Code, terminal:
+Unzip into a new folder, open practivace-v11 in VS Code, terminal:
 
 ```sh
 npm start
@@ -47,7 +142,7 @@ instead. A pages.dev URL belongs to Cloudflare Pages, not GitHub Pages.
    git init -b main
    git add App.tsx README.md PRACTICE-GUIDE.md app.json app.config.js package.json package-lock.json tsconfig.json compose.yaml .gitignore .github assets examples scripts server shared src tests web-public
    git status
-   git commit -m "Music Practice v8"
+   git commit -m "Practivace v11"
    git remote add origin https://github.com/YOUR-USERNAME/YOUR-REPO.git
    git push -u origin main
    ```
@@ -56,7 +151,7 @@ instead. A pages.dev URL belongs to Cloudflare Pages, not GitHub Pages.
    different default branch, change the workflow trigger. Existing repos:
    copy the new files into your existing local repo and commit normally.
 3. GitHub repo → Settings → Pages → Build and deployment → Source:
-   **GitHub Actions**. Run the "Deploy Music Practice to GitHub Pages" workflow
+   **GitHub Actions**. Run the "Deploy Practivace to GitHub Pages" workflow
    from the Actions tab if necessary. The workflow runs tests before deploy.
 4. Without a custom domain, visit https://YOUR-USERNAME.github.io/YOUR-REPO/.
    The workflow reads GitHub Pages' base path, so the bundle, icon, audio, and

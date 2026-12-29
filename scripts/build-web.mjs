@@ -9,24 +9,24 @@ const run=spawnSync(process.execPath,[join(root,'node_modules/expo/bin/cli'),'ex
 if(run.status!==0)process.exit(run.status??1);
 cpSync(join(root,'web-public'),dist,{recursive:true});
 let html=readFileSync(join(dist,'index.html'),'utf8');
-html=html.replace(/<meta[^>]+name=["']viewport["'][^>]*>/i,'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">').replace(/<title>.*?<\/title>/i,'<title>Music Practice</title>').replace(/<link[^>]+rel=["'](?:shortcut )?icon["'][^>]*>/gi,'');
+html=html.replace(/<meta[^>]+name=["']viewport["'][^>]*>/i,'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">').replace(/<title>.*?<\/title>/i,'<title>Practivace</title>').replace(/<link[^>]+rel=["'](?:shortcut )?icon["'][^>]*>/gi,'');
 const head=`<meta name="theme-color" content="#173e36">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Music Practice">
+<meta name="apple-mobile-web-app-title" content="Practivace">
 <meta name="description" content="Your personal piano practice studio.">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
 <link rel="icon" type="image/png" href="./favicon.png">
-<style>html,body{height:100%;margin:0;background:#f3f5ef;overscroll-behavior:none}#root{height:100%;height:100dvh;box-sizing:border-box}input,textarea,select{font-size:16px!important}button:focus-visible,[role=button]:focus-visible{outline:2px solid #176d60;outline-offset:2px}*{-webkit-tap-highlight-color:transparent}</style>`;
+<style>html,body{height:100%;margin:0;background:var(--pv-bg,#f3f5ef);overscroll-behavior:none}#root{height:100%;height:100dvh;box-sizing:border-box}input,textarea,select{font-size:16px!important}button:focus-visible,[role=button]:focus-visible{outline:2px solid var(--pv-accent,#176d60);outline-offset:2px}*{-webkit-tap-highlight-color:transparent}input::placeholder,textarea::placeholder{color:var(--pv-muted,#63746d);opacity:.9}</style>`;
 html=html.replace('</head>',head+'\n</head>').replace('</body>',`<script>if('serviceWorker' in navigator&&window.isSecureContext){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).catch(e=>console.warn('Offline cache unavailable',e)));}</script>\n</body>`);
 writeFileSync(join(dist,'index.html'),html);
-const manifest={id:'./',name:'Music Practice',short_name:'Music Practice',description:'A private piano practice studio.',start_url:'./',scope:'./',display:'standalone',background_color:'#f3f5ef',theme_color:'#173e36',icons:[{src:'./icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'./icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}]};
+const manifest={id:'./',name:'Practivace',short_name:'Practivace',description:'A private piano practice studio.',start_url:'./',scope:'./',display:'standalone',background_color:'#f3f5ef',theme_color:'#173e36',icons:[{src:'./icon-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'./icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}]};
 writeFileSync(join(dist,'manifest.webmanifest'),JSON.stringify(manifest,null,2)+'\n');
 function walk(dir){return readdirSync(dir).flatMap(n=>{const p=join(dir,n);return statSync(p).isDirectory()?walk(p):[p]});}
 const files=walk(dist).filter(p=>!p.endsWith('/sw.js')&&!p.endsWith('.map')&&!p.endsWith('/metadata.json')&&!p.endsWith('/.nojekyll')).sort();
 const hash=createHash('sha256');hash.update(readFileSync(fileURLToPath(import.meta.url)));for(const f of files){hash.update(relative(dist,f));hash.update(readFileSync(f));}
-const cache='music-practice-v8-'+hash.digest('hex').slice(0,14);
+const cache='music-practice-v11-'+hash.digest('hex').slice(0,14);
 const paths=files.map(f=>'./'+relative(dist,f).replaceAll('\\','/'));
 const sw=`const CACHE=${JSON.stringify(cache)};
 const FILES=${JSON.stringify(paths)};

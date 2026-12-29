@@ -38,7 +38,7 @@ jitter. The web app uses Web Audio when supported. There is no guarantee of samp
   Missing and extra taps do not enter the timing histogram.
 - The same exercise can be repeated for the selected mastery streak and
   minimum accuracy; the existing separate LH/RH demos remain.
-- Auto-scroll is on by default: the current measure is highlighted and the score moves to the next row when needed, in demo and performance. Toggle it off before starting if desired. Start/Stop and tap pads remain fixed.
+- Vertical and horizontal follow are on by default. The current measure is highlighted, the score moves to the next row when needed, and the moving cursor follows horizontally through wide measures in demo and performance. Swipe or use arrows to inspect dense bars; turn off horizontal follow for free browsing. Start/Stop and tap pads remain fixed.
 - Keep the metronome audible with its distinct quieter click. Rhythm attacks
   use louder sounds. The demo and visual beat markers remain available.
 
@@ -140,3 +140,15 @@ provides the relational backup database when enabled on Mac.
 
 
 V8 adds Mac live sync and Google Drive; see README for storage details.
+
+## Practivace V9
+
+Appearance settings live under Home → Customization. Choose Dark, Light or System and an accent preset or custom color. For hold grading, try Lenient initially, then Normal or Strict. Tap mode continues to grade only onset. In My sheet music, select Independent voices to preserve overlapping rhythms: **S** = LH 1, **D** = LH 2, **J** = RH 1, **K** = RH 2. Listen to the full section or individual lanes before practicing. Dense measures can be swiped horizontally; auto-scroll follows the progress marker. If a passage needs more than two independent rhythms per staff or contains invalid OMR data, use a smaller section, repair the MusicXML, or explicitly simplify overlaps.
+
+## Practivace V10
+
+Select Hold → Custom in Rhythm Studio or imported rhythm practice. Adjust early release (− ms) and late release (+ ms) independently, or use a symmetric shortcut such as ±150 ms. These are absolute duration allowances, not onset allowances. For example, −100/+150 ms on a 500 ms note accepts an actual hold from 400 to 650 ms. A release is still required. Sound settings are now in Home → Customization → Sounds & volume. Select a separate instrument for normal beat, accent, left and right hand, preview it, and adjust the two volume controls. The default mix is unchanged from V9. This is local to each device; all original synthesized percussion is bundled for offline use. Choose from 29 sounds or match your chosen theme, keeping manual selections and volumes intact.
+
+## Seasonal and birthday customization (V11)
+
+Open the gear on Home, or Customization in the desktop sidebar. Choose a holiday or season, light/dark/system mode, and whether to display decorations. Birthday and Classic have separate saved custom colors. Themes do not change automatically by date. In Sounds & volume, enable Match theme sounds to use its suggested mix; switch back to Manual sounds to restore your choices. Theme sounds are short synthesized effects, so keep the metronome soft enough that you can hear your practice rhythm.

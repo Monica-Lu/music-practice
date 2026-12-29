@@ -1,4 +1,4 @@
-name: Deploy Music Practice to GitHub Pages
+name: Deploy Practivace to GitHub Pages
 on:
   push:
     branches: [main]
