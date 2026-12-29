@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Music Practice",
+    "slug": "music-practice",
+    "version": "8.0.0",
+    "orientation": "portrait",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.musicpractice.trainer"
+    },
+    "icon": "./assets/app-icon.png",
+    "web": {
+      "favicon": "./assets/app-icon.png",
+      "output": "single"
+    }
+  }
+}
