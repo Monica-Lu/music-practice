@@ -10,7 +10,7 @@ test('old appearance and audio settings migrate without losing choices',()=>{
  assert.equal(normalizeAudio({}).followTheme,false);
 });
 test('all holiday and season themes have valid independent sound mixes',()=>{
- assert.equal(THEMES.length,11);
+ assert.equal(THEMES.length,13);
  const prefs=normalizeAudio({...DEFAULT_AUDIO,sounds:{...DEFAULT_AUDIO.sounds,left:'timpani'},metronomeVolume:35,followTheme:true});
  for(const t of THEMES){
   const effective=effectiveAudio(prefs,t.id);

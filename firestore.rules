@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function valid() {
+      return request.resource.data.keys().hasOnly(['kind','payload'])
+        && request.resource.data.kind in ['days','attempts','notes','deletedNotes','recordings','deletedRecordings','routines','deletedRoutines','preferences']
+        && request.resource.data.payload is string
+        && request.resource.data.payload.size() <= 230000;
+    }
+    match /users/{uid}/records/{recordId} {
+      allow read: if owner(uid);
+      allow create: if owner(uid) && valid() && recordId.matches('^[A-Za-z]+-[a-f0-9]{64}$');
+      allow update: if owner(uid) && valid() &&
+        (request.resource.data == resource.data ||
+          (resource.data.kind == 'days' && request.resource.data.kind == 'days'));
+      allow delete: if false;
+    }
+  }
+}

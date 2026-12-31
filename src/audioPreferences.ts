@@ -1,5 +1,6 @@
+import {savePreference} from './practiceStore';
 import {useEffect,useSyncExternalStore} from 'react';
-import Storage from '@react-native-async-storage/async-storage';
+import Storage from './scopedStorage';
 import {DEFAULT_AUDIO,normalizeAudio,effectiveAudio,type AudioPreferences} from './soundModel';
 import {getCurrentAppearance} from './theme';
 const KEY='practivace-audio-v10';
@@ -18,9 +19,10 @@ export function loadAudioPreferences(){
 export function currentAudioPreferences(){return effectiveAudio(state.prefs,getCurrentAppearance().theme);}
 export function updateAudioPreferences(fn:(p:AudioPreferences)=>AudioPreferences){
  if(!state.ready)return;
- const prefs=normalizeAudio(fn(state.prefs));state={prefs,ready:true,error:''};emit();
+ const prefs=normalizeAudio(fn(state.prefs));void savePreference('audio',prefs).catch(()=>{});state={prefs,ready:true,error:''};emit();
  writeQueue=writeQueue.catch(()=>{}).then(()=>Storage.setItem(KEY,JSON.stringify(prefs))).catch(()=>{state={...state,error:'Could not save sound settings on this device.'};emit();});
 }
+export async function applyRemoteAudio(value:unknown){await loadAudioPreferences();const prefs=normalizeAudio(value);state={prefs,ready:true,error:''};emit();writeQueue=writeQueue.catch(()=>{}).then(()=>Storage.setItem(KEY,JSON.stringify(prefs)));await writeQueue;}
 export function useAudioPreferences(){
  const s=useSyncExternalStore(subscribe,snapshot,snapshot);
  useEffect(()=>{void loadAudioPreferences();},[]);

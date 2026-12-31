@@ -1,4 +1,5 @@
-import Storage from '@react-native-async-storage/async-storage';
+import {scopedDb} from './profile';
+import Storage from './scopedStorage';
 import {Platform,Share} from 'react-native';
 import {Directory,File as NativeFile,Paths} from 'expo-file-system';
 import type {DocumentPickerAsset} from 'expo-document-picker';
@@ -13,7 +14,7 @@ const videoExt=['mp4','mov','webm','m4v','avi','mkv'];
 const audioMime:Record<string,string>={m4a:'audio/mp4',mp3:'audio/mpeg',wav:'audio/wav',aac:'audio/aac',flac:'audio/flac',ogg:'audio/ogg',oga:'audio/ogg',aiff:'audio/aiff',aif:'audio/aiff',caf:'audio/x-caf',opus:'audio/opus',wma:'audio/x-ms-wma',amr:'audio/amr'};
 const videoMime:Record<string,string>={mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',m4v:'video/x-m4v',avi:'video/x-msvideo',mkv:'video/x-matroska'};
 let connection:Promise<IDBDatabase>|undefined;
-function db(){if(!connection){connection=new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE,{keyPath:'id'});};req.onerror=()=>reject(req.error??Error('Could not open recordings database'));req.onsuccess=()=>resolve(req.result);}).catch(e=>{connection=undefined;throw e;});}return connection;}
+function db(){if(!connection){connection=new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open(scopedDb(DB),1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains(STORE))req.result.createObjectStore(STORE,{keyPath:'id'});};req.onerror=()=>reject(req.error??Error('Could not open recordings database'));req.onsuccess=()=>resolve(req.result);}).catch(e=>{connection=undefined;throw e;});}return connection;}
 async function webRequest<T>(mode:IDBTransactionMode,fn:(s:IDBObjectStore)=>IDBRequest<T>):Promise<T>{const d=await db();return new Promise((resolve,reject)=>{const tx=d.transaction(STORE,mode);const r=fn(tx.objectStore(STORE));let result:T;r.onsuccess=()=>{result=r.result;};tx.oncomplete=()=>resolve(result!);tx.onerror=()=>reject(tx.error??r.error??Error('Recordings database error'));tx.onabort=()=>reject(tx.error??Error('Recording operation canceled'));});}
 const directory=()=>new Directory(Paths.document,'practice-recordings-v6');
 function localFile(r:Recording){return new NativeFile(directory(),r.id+'.'+r.ext);}

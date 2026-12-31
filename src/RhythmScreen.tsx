@@ -4,7 +4,7 @@ import {View,Text,Pressable,ScrollView,StyleSheet,TextInput,Platform,AppState} f
 import {DEFAULT,DURATIONS,SIMPLE,COMPOUND,ODD,TUPLETS,LANES,laneHand,laneKey,laneLabel,Lane,HandMode,holdToleranceMs,normalizeCustomHold,DEFAULT_CUSTOM_HOLD,MAX_CUSTOM_HOLD_MS,type CustomHoldTolerance,type HoldTolerance,Meter,RhythmSettings,Tuplet,Exercise,Result,generateExercise,meterFrom,ratioId,timeline,evaluateHeld,HeldTap,Feedback,nextStreak,type GradingMode,type TimingDetail} from './rhythm';
 import {DurationIcon,RhythmScore} from './Notation';
 import {AudioEvent,useRhythmAudio} from './useRhythmAudio';
-import Storage from '@react-native-async-storage/async-storage';
+import Storage from './scopedStorage';
 import CalibrationScreen from './CalibrationScreen';
 import type {ScoreClock} from './scoreScroll';
 import {TimingReport} from './TimingReport';
@@ -104,14 +104,14 @@ export default function RhythmScreen({onBack,onSave,imported}:{onBack:()=>void;o
     for(const h of hands){const expected=plan.attacks.filter(a=>a.hand===h);expected.forEach((a,i)=>{const settle=Math.max(config.grading==='hold'?a.ms+a.durationMs+holdToleranceMs(a.durationMs,config.holdTolerance,config.customHold)+config.tolerance:a.ms+config.tolerance,i+1<expected.length?(a.ms+expected[i+1].ms)/2:a.ms+Math.max(config.tolerance,a.durationMs/2));wait(()=>{const g=evaluateHeld(expected,taps.current[h],config.tolerance,settle,config.grading,config.holdTolerance,config.customHold);const mark=g.feedback.find(f=>f.id===a.id);if(mark)setFeedback(old=>[...old.filter(f=>f.id!==a.id),mark]);},begin+Math.min(settle,plan.duration+tail)+Math.max(0,config.latency),k);});}
     wait(()=>{
       const all:Partial<Record<Lane,Result>>={};
-      const marks:Feedback[]=[],extras:Partial<Record<Lane,number[]>>={},analysis:TimingDetail[]=[];
-      for(const h of hands){const g=evaluateHeld(plan.attacks.filter(a=>a.hand===h),taps.current[h],config.tolerance,plan.duration+tail,config.grading,config.holdTolerance,config.customHold);all[h]=g.result;marks.push(...g.feedback);analysis.push(...g.details);extras[h]=g.extras.map(t=>t.start);}
+      const marks:Feedback[]=[],extras:Partial<Record<Lane,number[]>>={},analysis:(TimingDetail&{lane?:Lane})[]=[];
+      for(const h of hands){const g=evaluateHeld(plan.attacks.filter(a=>a.hand===h),taps.current[h],config.tolerance,plan.duration+tail,config.grading,config.holdTolerance,config.customHold);all[h]=g.result;marks.push(...g.feedback);analysis.push(...g.details.map(d=>({...d,lane:h})));extras[h]=g.extras.map(t=>t.start);}
       setFeedback(marks);setExtraTaps(extras);setDetails(analysis);
       const pass=hands.every(h=>{const r=all[h]!;return r.score>=config.accuracy&&(config.accuracy<100||(!r.missed&&!r.extra));});
       const next=nextStreak(streakRef.current,pass,config.goal);streakRef.current=next;
       setPlaybackClock(undefined);setCurrentMeasure(-1);setStreak(next);setResult(all);setPassed(pass);setBeat(0);setActive([]);setHeldHands([]);origin.current=0;changePhase('result');setMessage(next>=config.goal?'Exercise mastered!':pass?'Correct — repeat the same exercise':'Try again — consecutive streak reset');
       const allResults=Object.values(all),extraCount=allResults.reduce((n,r)=>n+r.extra,0),correct=allResults.reduce((n,r)=>n+r.matched,0),errors=analysis.flatMap(d=>d.onsetError===null?[]:[d.onsetError]);
-      recordAttempt({category:imported?'piece':'rhythm',piece:imported?.title,label:exercise.meters.map(m=>m.n+'/'+m.d).join(',')+' · '+config.bpm+' BPM · streak '+next+'/'+config.goal,accuracy:analysis.length+extraCount?Math.floor(100*correct/(analysis.length+extraCount)):100,mode:config.grading,bpm:config.bpm,timing:{perfect:analysis.filter(d=>d.timing==='perfect').length,onTime:analysis.filter(d=>d.timing==='on-time').length,earlyLate:analysis.filter(d=>d.timing==='early-late').length,missed:analysis.filter(d=>d.timing==='missed').length,extra:extraCount,holdErrors:analysis.filter(d=>d.holdCorrect===false).length,bias:errors.length?Math.round(errors.reduce((a,b)=>a+b,0)/errors.length):null}});
+      recordAttempt({category:imported?'piece':'rhythm',piece:imported?.title,label:exercise.meters.map(m=>m.n+'/'+m.d).join(',')+' · '+config.bpm+' BPM · streak '+next+'/'+config.goal,accuracy:analysis.length+extraCount?Math.floor(100*correct/(analysis.length+extraCount)):100,mode:config.grading,bpm:config.bpm,tapCount:analysis.length,tapDetails:analysis.slice(0,2000).map(({id,lane,onsetError,holdError,timing,holdCorrect})=>({id,lane,onsetError,holdError,timing,holdCorrect})),timing:{perfect:analysis.filter(d=>d.timing==='perfect').length,onTime:analysis.filter(d=>d.timing==='on-time').length,earlyLate:analysis.filter(d=>d.timing==='early-late').length,missed:analysis.filter(d=>d.timing==='missed').length,extra:extraCount,holdErrors:analysis.filter(d=>d.holdCorrect===false).length,bias:errors.length?Math.round(errors.reduce((a,b)=>a+b,0)/errors.length):null}});
       onSave(`${imported?'Score rhythm':'Rhythm'} ${exercise.meters.map(m=>m.n+'/'+m.d).join(',')} · ${config.bpm} BPM · ${hands.map(h=>h+' '+all[h]!.score+'%').join(' · ')} · streak ${next}/${config.goal}`);
     },begin+plan.duration+tail+Math.max(0,config.latency)+40,k);
   }

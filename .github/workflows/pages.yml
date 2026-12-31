@@ -26,6 +26,7 @@ jobs:
       - run: npm run build:web && npm run check:web
         env:
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          EXPO_PUBLIC_FIREBASE_CONFIG: ${{ vars.FIREBASE_WEB_CONFIG }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

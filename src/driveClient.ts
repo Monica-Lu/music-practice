@@ -1,6 +1,7 @@
+import {cloudAccountEmail} from './firebaseCloud';
 import {useEffect,useState} from 'react';
 import {Platform} from 'react-native';
-import Storage from '@react-native-async-storage/async-storage';
+import Storage from './scopedStorage';
 import {portableSnapshot} from './practiceStore';
 const SCOPE='https://www.googleapis.com/auth/drive.file',API='https://www.googleapis.com/drive/v3',UPLOAD='https://www.googleapis.com/upload/drive/v3',KEY='music-drive-settings-v8';
 type DriveConfig={clientId:string;autoBackup:boolean};
@@ -20,7 +21,7 @@ export function loadGoogleSignIn(){if(Platform.OS!=='web')return Promise.reject(
 export function connectDrive():Promise<void>{
  // The popup must be triggered directly from a tap; load GIS before enabling Connect.
  const gis=oauth();if(!gis||!settings.clientId)return Promise.reject(Error('Save your OAuth client ID and wait for Google sign-in to load.'));
- const generation=++authGeneration;return new Promise((resolve,reject)=>{const client=gis.initTokenClient({client_id:settings.clientId,scope:SCOPE,include_granted_scopes:false,callback:r=>{if(generation!==authGeneration)return reject(Error('Connection canceled.'));if(r.error||!r.access_token||!String(r.scope??'').split(' ').includes(SCOPE)){msg='Drive permission was not granted.';emit();return reject(Error(msg));}token=r.access_token;expires=Date.now()+Math.max(0,Number(r.expires_in)*1000-60000);account='';msg='Drive connected for this session.';emit();void driveRequest('/about?fields=user(displayName,emailAddress)').then(a=>{if(generation===authGeneration){account=a.user?.emailAddress??a.user?.displayName??'';emit();}}).catch(()=>{});resolve();},error_callback:e=>{msg='Google sign-in '+(e.type??'failed')+'. Try again in Safari.';emit();reject(Error(msg));}});client.requestAccessToken({prompt:'select_account'});});
+ const generation=++authGeneration;return new Promise((resolve,reject)=>{const client=gis.initTokenClient({client_id:settings.clientId,scope:SCOPE,include_granted_scopes:false,callback:r=>{if(generation!==authGeneration)return reject(Error('Connection canceled.'));if(r.error||!r.access_token||!String(r.scope??'').split(' ').includes(SCOPE)){msg='Drive permission was not granted.';emit();return reject(Error(msg));}void (async()=>{try{const res=await fetch(API+'/about?fields=user(displayName,emailAddress)',{headers:{Authorization:'Bearer '+r.access_token},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)throw Error('Could not verify the Drive account.');const a=await res.json();const email=a.user?.emailAddress??'';const expected=cloudAccountEmail();if(expected&&email.toLowerCase()!==expected.toLowerCase())throw Error('Choose the same Google account you used to sign into Practivace.');if(generation!==authGeneration)throw Error('Connection canceled.');token=r.access_token!;expires=Date.now()+Math.max(0,Number(r.expires_in)*1000-60000);account=email||a.user?.displayName||'';msg='Drive connected for this session.';emit();resolve();}catch(e){if(generation===authGeneration){token='';expires=0;account='';msg=String((e as Error).message);emit();}reject(e);}})();},error_callback:e=>{msg='Google sign-in '+(e.type??'failed')+'. Try again in Safari.';emit();reject(Error(msg));}});client.requestAccessToken({prompt:'select_account'});});
 }
 export function disconnectDrive(){const previous=token;token='';expires=0;account='';authGeneration++;msg='Google Drive disconnected.';emit();if(previous)try{oauth()?.revoke(previous,()=>{});}catch{}}
 export function useDrive(){const [,render]=useState(0);useEffect(()=>{const listener=()=>render(x=>x+1);subs.add(listener);void initDrive();const t=setInterval(listener,30000);return()=>{subs.delete(listener);clearInterval(t);};},[]);return {settings,connected:driveConnected(),ready,msg,account};}
@@ -69,3 +70,21 @@ export function listDriveRecordings(){return findFiles(prop('musicPracticeKind',
 export async function trashDriveRecording(id:string){await driveRequest('/files/'+encodeURIComponent(id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})});}
 export async function backupToDrive(onProgress:(p:number)=>void=()=>{}){if(busyBackup)throw Error('Drive backup is already running.');busyBackup=true;try{const p=await portableSnapshot(),props={musicPracticeKind:'backup',device:p.device},old=await findFiles(prop('musicPracticeKind','backup')+' and '+prop('device',p.device)),blob=new Blob([JSON.stringify(p)],{type:'application/json'});const result=await uploadBlob(blob,'Music Practice backup - '+p.device+'.json',props,onProgress,old[0]?.id);await Storage.setItem('music-drive-backup-day-v8',new Date().toISOString().slice(0,10));return result;}finally{busyBackup=false;}}
 export function useAutoDriveBackup(){useEffect(()=>{if(Platform.OS!=='web')return;const tick=async()=>{if(document.hidden||!navigator.onLine||!settings.autoBackup||!driveConnected()||busyBackup||Date.now()-lastAutoAttempt<15*60*1000)return;if(await Storage.getItem('music-drive-backup-day-v8')===new Date().toISOString().slice(0,10))return;lastAutoAttempt=Date.now();try{await backupToDrive();msg='Daily Drive backup saved.';}catch(e){msg='Daily Drive backup not completed: '+String((e as Error).message??e);}emit();};void initDrive().then(tick);const t=setInterval(()=>void tick().catch(()=>{}),60000);return()=>clearInterval(t);},[]);}
+
+// Additive two-way transfer of explicitly selected score library. It does not
+// remove any shared Drive scores or upload originals without this action.
+export async function syncDriveScores(onProgress:(p:number)=>void=()=>{}){
+ const {loadScoreLibrary,mergeScoreLibrary}=await import('./scoreLibrary');
+ const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(x=>x.toString(16).padStart(2,'0')).join('');
+ const local=await loadScoreLibrary(),remote=await findFiles(prop('musicPracticeKind','score')),known=new Set(remote.map(f=>f.appProperties?.scoreHash)),incoming:{name:string;xml:string}[]=[];
+ let n=0;for(const f of remote){
+  if(!f.appProperties?.scoreHash||Number(f.size)>13*1024*1024)continue;
+  const res=await fetch(API+'/files/'+encodeURIComponent(f.id)+'?alt=media',{headers:{Authorization:'Bearer '+access()},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+  if(!res.ok){failAuth(res.status);throw Error('Could not fetch score from Drive.');}
+  const raw=await res.text();if(raw.length>13*1024*1024||await digest(raw)!==f.appProperties.scoreHash)throw Error('Drive score verification failed.');
+  const row=JSON.parse(raw);if(typeof row.name!=='string'||row.name.length>1000||typeof row.xml!=='string'||row.xml.length>12*1024*1024)throw Error('Invalid Drive score.');
+  incoming.push(row);onProgress(++n/Math.max(1,remote.length+local.length));
+ }
+ for(const row of local){const raw=JSON.stringify({name:row.name,xml:row.xml}),scoreHash=await digest(raw);if(!known.has(scoreHash)){await uploadBlob(new Blob([raw],{type:'application/json'}),row.name.slice(0,200)+'.practivace-score.json',{musicPracticeKind:'score',scoreHash},()=>{});known.add(scoreHash);}onProgress(++n/Math.max(1,remote.length+local.length));}
+ await mergeScoreLibrary(incoming);onProgress(1);
+}

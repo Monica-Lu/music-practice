@@ -1,7 +1,9 @@
-# Practivace 11 — GitHub Pages + private Mac sync + Google Drive
+# Practivace 12 — GitHub Pages + private Mac sync + Google Drive
+
+**Start with [V12-SETUP.md](V12-SETUP.md)** for Firebase Authentication, Firestore rules, account migration, GitHub Pages settings, custom themes, routine editor and heatmaps. The optional private Mac sync instructions below apply to guest mode only.
 
 The V7 sage-green piano studio and all exercise features remain unchanged.
-Practivace V11 is still an offline-capable installable PWA. No Expo Go, App Store,
+Practivace V12 is still an offline-capable installable PWA. No Expo Go, App Store,
 Supabase or paid backend needed. All integrations are optional.
 
 **Architecture:** GitHub Pages serves public compiled app code. Cloudflare
@@ -11,7 +13,7 @@ choose to upload directly from the app and optional portable database backups.
 The app keeps its local journal and practice history so exercises work offline.
 
 
-## Upgrading from Version 10 (recommended before configuring sync)
+## Upgrading from Version 11 (recommended before configuring sync)
 
 **Keep the existing GitHub repository, Pages address, and browser origin.** The new
 name is Practivace; the internal package/slug, backup format, browser storage keys,
@@ -107,7 +109,7 @@ your GitHub repository or change its Pages URL just to rename the app.
 
 ## 1. Preview immediately on Mac
 
-Unzip into a new folder, open practivace-v11 in VS Code, terminal:
+Unzip into a new folder, open practivace-v12 in VS Code, terminal:
 
 ```sh
 npm start
@@ -142,7 +144,7 @@ instead. A pages.dev URL belongs to Cloudflare Pages, not GitHub Pages.
    git init -b main
    git add App.tsx README.md PRACTICE-GUIDE.md app.json app.config.js package.json package-lock.json tsconfig.json compose.yaml .gitignore .github assets examples scripts server shared src tests web-public
    git status
-   git commit -m "Practivace v11"
+   git commit -m "Practivace v12"
    git remote add origin https://github.com/YOUR-USERNAME/YOUR-REPO.git
    git push -u origin main
    ```

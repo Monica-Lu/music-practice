@@ -152,3 +152,7 @@ Select Hold → Custom in Rhythm Studio or imported rhythm practice. Adjust earl
 ## Seasonal and birthday customization (V11)
 
 Open the gear on Home, or Customization in the desktop sidebar. Choose a holiday or season, light/dark/system mode, and whether to display decorations. Birthday and Classic have separate saved custom colors. Themes do not change automatically by date. In Sounds & volume, enable Match theme sounds to use its suggested mix; switch back to Manual sounds to restore your choices. Theme sounds are short synthesized effects, so keep the metronome soft enough that you can hear your practice rhythm.
+
+## V12: practice routines and journal time
+
+In Progress → Reports, choose a standard, sick-day or custom routine, edit its steps, order and instructions, and use the checklist during practice. Planned time is not logged. Enter actual offline piano time in a practice journal entry instead of the removed manual log; editing or deleting it updates totals. Month/year heatmaps show actual time by day. Appearance has a custom four-emoji theme and private photo theme; the in-app piano avatar and browser icon use the active color. Firebase can synchronize account-specific practice data after setup (see V12-SETUP.md).

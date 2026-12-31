@@ -1,0 +1,15 @@
+import React,{useState} from 'react';
+import {View,Text,Pressable,ScrollView} from 'react-native';
+import {theme} from './theme';
+import {dayKey,report,timeLabel,type PracticeData} from './practiceModel';
+export function Heatmap({data,period}:{data:PracticeData;period:string}){
+ const [detail,setDetail]=useState(''),year=Number(period.slice(0,4)),month=period.length===7?Number(period.slice(5,7))-1:0;
+ if(!Number.isInteger(year)||year<1900||year>9999||month<0||month>11)return null;
+ const start=new Date(year,month,1,12),end=period.length===7?new Date(year,month+1,1,12):new Date(year+1,0,1,12);
+ const cursor=new Date(start);cursor.setDate(cursor.getDate()-((cursor.getDay()+6)%7));const weeks:{day:string;ms:number;inside:boolean;month:string}[][]=[];
+ const totals:Record<string,number>={};for(const d of report(data,period).days)totals[d.day]=(totals[d.day]??0)+d.ms;
+ while(cursor<end){const week=[];for(let i=0;i<7;i++){const day=dayKey(cursor.getTime());week.push({day,ms:totals[day]??0,inside:cursor>=start&&cursor<end,month:cursor.toLocaleDateString(undefined,{month:'short'})});cursor.setDate(cursor.getDate()+1);}weeks.push(week);}
+ const opacity=(ms:number)=>ms===0?0:ms<15*60000?.25:ms<30*60000?.48:ms<60*60000?.72:1;
+ const color=(ms:number)=>ms?theme.solid:theme.track;
+ return <View style={{backgroundColor:theme.white,borderColor:theme.line,borderWidth:1,borderRadius:17,padding:14,gap:11}}><Text style={{color:theme.ink,fontSize:18,fontWeight:'700'}}>Practice heatmap</Text><Text style={{color:theme.muted,fontSize:13}}>Total daily practice time · tap a square for details</Text><ScrollView horizontal showsHorizontalScrollIndicator><View style={{flexDirection:'row',gap:3,alignItems:'flex-start'}}><View style={{gap:3,paddingTop:19}}>{['M','T','W','T','F','S','S'].map((d,i)=><Text key={i} style={{fontSize:10,height:16,color:theme.muted}}>{d}</Text>)}</View>{weeks.map((w,i)=><View key={i} style={{gap:3}}><Text style={{fontSize:9,height:16,color:theme.muted,width:16,overflow:'visible'}}>{i===0||w[0].month!==weeks[i-1][0].month?w[0].month:''}</Text>{w.map(d=><Pressable key={d.day} disabled={!d.inside} accessibilityLabel={d.day+' '+timeLabel(d.ms)} onPress={()=>setDetail(d.day+' · '+timeLabel(d.ms))} style={{width:16,height:16,borderRadius:3,backgroundColor:d.inside?theme.track:'transparent',overflow:'hidden'}}>{d.inside&&d.ms>0&&<View style={{flex:1,backgroundColor:color(d.ms),opacity:opacity(d.ms)}}/>}</Pressable>)}</View>)}</View></ScrollView><View style={{flexDirection:'row',gap:6,alignItems:'center',flexWrap:'wrap'}}><Text style={{fontSize:11,color:theme.muted}}>0</Text>{[0,5,20,45,60].map(m=><View key={m} style={{width:16,height:16,backgroundColor:theme.track,borderRadius:3,overflow:'hidden'}}><View style={{flex:1,backgroundColor:theme.solid,opacity:opacity(m*60000)}}/></View>)}<Text style={{fontSize:11,color:theme.muted}}>60+ min</Text></View><Text style={{fontSize:13,color:theme.ink}}>{detail||'Shading: 0, under 15, 15–29, 30–59, 60+ minutes.'}</Text></View>;
+}

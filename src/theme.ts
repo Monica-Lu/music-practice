@@ -1,3 +1,4 @@
+import {scoped} from './profile';
 import {Platform} from 'react-native';
 import {DEFAULT_APPEARANCE,getTheme,normalizeAppearance,selectedAccent,type Appearance} from './themeModel';
 export {DEFAULT_APPEARANCE,THEMES,getTheme,normalizeAppearance,selectedAccent,type Appearance,type ThemeId} from './themeModel';
@@ -12,7 +13,7 @@ function luminance(h:string){return rgb(h).map(v=>v/255).map(v=>v<=.04045?v/12.9
 function contrast(a:string,b:string){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
 function readable(a:string,b:string,target:string,min=4.5){let v=a;for(let t=.05;contrast(v,b)<min&&t<=1.001;t+=.05)v=blend(a,target,Math.min(1,t));return v;}
 export function paletteFor(a:Appearance,dark:boolean):Palette{
- const preset=getTheme(a.theme),special=preset.id!=='classic'&&preset.id!=='birthday',color=selectedAccent(a);
+ const preset=getTheme(a.theme),special=!['classic','birthday','emoji-custom','photo-custom'].includes(preset.id),color=selectedAccent(a);
  if(!dark&&preset.id==='classic'&&color===base.accent)return {...base};
  const solid=readable(color,'#ffffff','#000000',4.8);
  const bg=dark?blend('#101619',color,.09):special?preset.bg:blend('#fafbf9',color,preset.id==='birthday'?.075:.045),white=dark?blend('#1c2225',color,.08):special?preset.paper:'#ffffff';
@@ -27,7 +28,7 @@ export function paletteFor(a:Appearance,dark:boolean):Palette{
 // RN Web supports CSS custom property colors in both StyleSheet and SVG.
 // Native builds retain the original palette; the installed PWA is the target.
 export const theme=Object.fromEntries(Object.entries(base).map(([k,v])=>[k,Platform.OS==='web'?`var(--pv-${k}, ${v})`:v])) as Palette;
-export function getAppearance():Appearance{if(Platform.OS!=='web')return activeAppearance;try{return activeAppearance=normalizeAppearance(JSON.parse(localStorage.getItem(APPEARANCE_KEY)??'null'));}catch{return activeAppearance=DEFAULT_APPEARANCE;}}
+export function getAppearance():Appearance{if(Platform.OS!=='web')return activeAppearance;try{return activeAppearance=normalizeAppearance(JSON.parse(localStorage.getItem(scoped(APPEARANCE_KEY))??'null'));}catch{return activeAppearance=DEFAULT_APPEARANCE;}}
 export function applyAppearance(a:Appearance){
  activeAppearance=normalizeAppearance(a);a=activeAppearance;
  if(Platform.OS!=='web')return;
@@ -36,5 +37,8 @@ export function applyAppearance(a:Appearance){
  for(const [k,v] of Object.entries(p))root.style.setProperty('--pv-'+k,v);
  root.style.colorScheme=dark?'dark':'light';root.style.backgroundColor=p.bg;document.body.style.backgroundColor=p.bg;
  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',p.pad);
- try{localStorage.setItem(APPEARANCE_KEY,JSON.stringify(a));}catch{}
+ // Browser tab icon follows the theme; installed iOS shortcut icon is fixed.
+ try{const canvas=document.createElement('canvas');canvas.width=canvas.height=96;const ctx=canvas.getContext('2d');if(ctx){ctx.fillStyle=p.solid;ctx.beginPath();ctx.roundRect(0,0,96,96,20);ctx.fill();ctx.fillStyle='#ffffff';ctx.beginPath();ctx.moveTo(21,16);ctx.bezierCurveTo(56,2,62,28,68,40);ctx.bezierCurveTo(80,45,88,46,88,63);ctx.lineTo(21,63);ctx.closePath();ctx.fill();ctx.fillRect(17,62,71,18);ctx.strokeStyle=p.solid;ctx.lineWidth=2;for(let x=27;x<87;x+=10){ctx.beginPath();ctx.moveTo(x,62);ctx.lineTo(x,80);ctx.stroke();}ctx.fillStyle=p.solid;for(const x of [25,35,55,65,75])ctx.fillRect(x,62,6,10);let link=document.querySelector<HTMLLinkElement>('link[data-theme-icon]');if(!link){link=document.createElement('link');link.rel='icon';link.dataset.themeIcon='true';document.head.appendChild(link);}link.href=canvas.toDataURL('image/png');}}catch{}
+
+ try{localStorage.setItem(scoped(APPEARANCE_KEY),JSON.stringify(a));}catch{}
 }
